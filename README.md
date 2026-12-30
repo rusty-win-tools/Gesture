@@ -1,0 +1,49 @@
+![Rusty Gesture](docs/images/banner.svg)
+
+# Rusty Gesture
+
+Train a mouse gesture in a local practice pad, then recognize it in other Windows apps. Gesture starts **stopped**. Practice and global preview never send shortcuts.
+
+[Download the latest Windows release](https://github.com/rusty-win-tools/Gesture/releases/latest) and run `Gesture.exe`. No administrator setup, service, account or startup task is needed.
+
+## Train and test
+
+1. In **Practice**, hold the left mouse button and draw one continuous shape at least 24 pixels across. The ring marks its start and the colored dot marks its end.
+2. Choose **Add stroke to draft**. Name the gesture. Leave the foreground app blank for all apps, or enter just its executable name, for example `notepad.exe`. Matching is case-insensitive, by file name, not by installation path or window title.
+3. Add up to six variations, then **Save gesture**. Redraw it to compare against saved gestures. The app selector below the pad simulates a foreground app; **Other app** tests only all-app bindings.
+4. **Gestures** lists up to 80 saved gestures. Use **Ctrl+F** to search, **Edit** to rename, disable, add or remove examples, or **Delete** to remove a binding after confirmation. Select an example thumbnail to remove it from a draft. Save to apply edits.
+
+The matcher compares 48 equally spaced points and the endpoints. Speed, location and overall scale can vary; direction, proportions and orientation matter. A similarity percentage is not a probability. The default minimum is 82%. Similar active examples in overlapping scopes produce a warning. Within six points of the best score, a qualifying app-specific match takes precedence over an all-app match. Close competitors in the selected scope block execution. Redraw or disable one of them.
+
+## Use a gesture outside the pad
+
+**Start preview** installs a mouse listener for this session. Focus another app, hold **Ctrl**, press and hold the **middle button**, draw, release the **button first**, then release Ctrl. The target is the foreground window at the start, not the window under the pointer. Check the latest result in Gesture. A missing or changed target, early modifier release, another button press, scrolling, an overly complex stroke or a hold longer than six seconds cancels the attempt.
+
+In **Activation**, choose Ctrl, Shift or both, plus the middle or right button. Save to change the chord or similarity threshold. The chosen chord consumes that button press even for a tap or failed match; other clicks and pointer movement pass through. Gesture ignores injected mouse input and its own foreground window.
+
+- The title and status bar show **Stopped**, **Paused**, **Preview on** or **Shortcuts on**. Minimizing leaves the current mode running.
+- **Pause** or **Ctrl+P** while Gesture is focused removes the hook. **Resume preview** never rearms shortcuts. Saving changes also pauses a running listener. **Stop** and closing the window end listening. **Ctrl+B** toggles the sidebar.
+
+### Optional shortcuts
+
+All-app and custom-app bindings are recognition only. For `notepad.exe`, `msedge.exe`, `chrome.exe`, `firefox.exe`, `brave.exe`, `vivaldi.exe`, `opera.exe` and `code.exe`, choose **Find** (Ctrl+F), **Zoom in** (Ctrl+plus), **Zoom out** (Ctrl+minus) or **Reset zoom** (Ctrl+0). Save, test in preview, then review **Activation → Start with shortcuts** and confirm. Permission lasts only for that run of the listener.
+
+Release the modifiers within about one second of the button. Gesture checks the foreground window again before submitting a fixed Ctrl chord through Windows `SendInput`. No arbitrary keystrokes, macros or commands are accepted. Windows can block input to protected or elevated apps. Keyboard layouts, remapped shortcuts, app versions and focused controls can change what a chord does. Executable names do not verify identity, and synthesized keys cannot be pinned atomically to a window. Use only with trusted apps and keep focus steady.
+
+## Privacy and storage
+
+`%LOCALAPPDATA%\Gesture\bindings.json` contains named bindings, enabled flags, normalized training examples and activation preferences. The shell keeps appearance and a single-instance lock there. Invalid settings are not replaced silently: back up and reset from the recovery prompt or move the file aside while Gesture is closed.
+
+No screen capture, keyboard hook, stroke history, activity log or network service. Only the configured held chord collects movement outside the pad. Live strokes are processed in memory and discarded; only the latest result is shown. No listening or execution permission is restored on launch.
+
+## Build and tests
+
+Use stable Rust for Windows MSVC, Visual Studio C++ Build Tools and the Windows SDK (including `rc.exe`). The vendored `pulse_ui` shell uses eframe/egui. Gesture also uses `windows-sys`, `serde` and `serde_json`.
+
+```powershell
+cargo test --locked
+cargo clippy --locked --all-targets -- -D warnings
+.\release.ps1
+```
+
+`.\release.ps1 -Architecture arm64` or `-Architecture x64` selects a target with the matching Rust and MSVC components installed. Tests use synthetic strokes, settings and capture events; they do not install hooks or send input.
