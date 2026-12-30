@@ -17,7 +17,7 @@ Sign in to GitHub with access to this repository. Check **Settings > System > Ab
 - **Portable:** Extract the ZIP to a folder and run `Gesture.exe`. No setup is required.
 
 The [latest release](https://github.com/rusty-win-tools/Gesture/releases/latest) includes standalone executables and checksums.
-To check a download, compare its `Get-FileHash` result in PowerShell with the entry for that filename in `SHA256SUMS.txt` (portable files) or `MSI-SHA256SUMS.txt` (installers).
+To check a download, compare its `Get-FileHash` result in PowerShell with the entry for that filename in `SHA256SUMS.txt`.
 
 No administrator setup, service, account or startup task is needed.
 
@@ -50,6 +50,16 @@ Release the modifiers within about one second of the button. Gesture checks the 
 `%LOCALAPPDATA%\Gesture\bindings.json` contains named bindings, enabled flags, normalized training examples and activation preferences. The shell keeps appearance and a single-instance lock there. Invalid settings are not replaced silently: back up and reset from the recovery prompt or move the file aside while Gesture is closed.
 
 No screen capture, keyboard hook, stroke history, activity log or network service. Only the configured held chord collects movement outside the pad. Live strokes are processed in memory and discarded; only the latest result is shown. No listening or execution permission is restored on launch.
+
+## Worksets and offline guide
+
+Open **Worksets** from the sidebar or press **Ctrl+Alt+J**. Search page names,
+saved worksets and the built-in guide. Press Enter to open the first matching page.
+Choose **Build**, add pages in the order you use them, rearrange the steps and
+save a named workset. Reopen it under **Saved** and choose a step to go there.
+Press **Ctrl+Alt+J** again to pick up at the next step. A step changes the view;
+it never automatically runs a command. Up to 24 worksets are stored locally in
+`worksets.txt` alongside appearance settings.
 
 ## Build and tests
 
