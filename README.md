@@ -1,10 +1,25 @@
-![Rusty Gesture](docs/images/banner.svg)
-
-# Rusty Gesture
+<p align="center"><img src="docs/images/banner.svg" width="100%" alt="Rusty Gesture: Draw and practice per-app mouse gestures"></p>
+<h1 align="center"><img src="docs/images/icon.svg" width="40" height="40" align="middle" alt=""> Rusty Gesture</h1>
+<p align="center"><a href="#windows-downloads">Install</a> &middot; <a href="#train-and-test">Train and test</a> &middot; <a href="#privacy-and-storage">Privacy</a> &middot; <a href="#build-and-tests">Build</a> &middot; <a href="https://github.com/rusty-win-tools/Gesture/blob/main/docs/images/icon.ico?raw=true">Windows icon</a></p>
 
 Train a mouse gesture in a local practice pad, then recognize it in other Windows apps. Gesture starts **stopped**. Practice and global preview never send shortcuts.
 
-[Download the latest Windows release](https://github.com/rusty-win-tools/Gesture/releases/latest) and run `Gesture.exe`. No administrator setup, service, account or startup task is needed.
+## Windows downloads
+
+Sign in to GitHub with access to this repository. Check **Settings > System > About > System type** if you're unsure which file to use.
+
+| Your PC | Installer | Portable |
+| --- | --- | --- |
+| Intel or AMD (x64) | [Install x64](https://github.com/rusty-win-tools/Gesture/releases/latest/download/Gesture-windows-x64.msi) | [x64 ZIP](https://github.com/rusty-win-tools/Gesture/releases/latest/download/Gesture-windows-x64.zip) |
+| Windows on Arm (ARM64) | [Install ARM64](https://github.com/rusty-win-tools/Gesture/releases/latest/download/Gesture-windows-arm64.msi) | [ARM64 ZIP](https://github.com/rusty-win-tools/Gesture/releases/latest/download/Gesture-windows-arm64.zip) |
+
+- **Installer:** Close the app before updating. Run the MSI, then open **Rusty Gesture** from Start. It installs for your account only. Uninstall in **Settings > Apps** without removing your data or portable copies.
+- **Portable:** Extract the ZIP to a folder and run `Gesture.exe`. No setup is required.
+
+The [latest release](https://github.com/rusty-win-tools/Gesture/releases/latest) includes standalone executables and checksums.
+To check a download, compare its `Get-FileHash` result in PowerShell with the entry for that filename in `SHA256SUMS.txt` (portable files) or `MSI-SHA256SUMS.txt` (installers).
+
+No administrator setup, service, account or startup task is needed.
 
 ## Train and test
 
@@ -47,3 +62,16 @@ cargo clippy --locked --all-targets -- -D warnings
 ```
 
 `.\release.ps1 -Architecture arm64` or `-Architecture x64` selects a target with the matching Rust and MSVC components installed. Tests use synthetic strokes, settings and capture events; they do not install hooks or send input.
+
+### Build the Windows installer
+
+From the repository root in PowerShell 7.3 or later, with the .NET 8 SDK or newer:
+
+```powershell
+.\release.ps1 -Architecture x64
+.\installer\build.ps1 -Architecture x64
+```
+
+Use `arm64` in both commands for Windows on Arm. The installer script restores WiX 5.0.2
+in a temporary folder and checks the packaged executable against the ZIP before writing
+the MSI to `dist`.
