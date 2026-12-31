@@ -223,8 +223,8 @@ impl Gesture {
                 self.request_open(None);
             }
         });
-        ui.columns(2, |columns| {
-            p::panel(&mut columns[0], t, |ui| {
+        p::card_row(ui, t, 2, |columns| {
+            columns[0].scope(|ui| {
                 ui.horizontal(|ui| {
                     ui.label(p::section("Practice pad"));
                     if ui.small_button("Clear").clicked() {
@@ -300,7 +300,7 @@ impl Gesture {
                     }
                 }
             });
-            p::panel(&mut columns[1], t, |ui| self.editor(ui));
+            columns[1].scope(|ui| self.editor(ui));
         });
     }
 
