@@ -10,12 +10,12 @@ namespace RustyPreview;
 
 internal sealed class PracticePad
 {
-    private readonly Canvas canvas = new() { Background = new SolidColorBrush(Color.FromArgb(20, 100, 130, 180)) };
-    private readonly TextBlock hint = new()
+    private readonly Canvas canvas = new() { Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent) };
+    private readonly Canvas drawing = new() { IsHitTestVisible = false };
+    private readonly StackPanel hint = new()
     {
-        Text = "Draw one stroke\nHold the left mouse button",
         HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
-        TextAlignment = TextAlignment.Center, FontSize = 16, IsHitTestVisible = false
+        Spacing = 6, Margin = new(14), IsHitTestVisible = false
     };
     private readonly Polyline trail = PathLine(3);
     private readonly Ellipse first = Marker(true), last = Marker(false);
@@ -28,10 +28,28 @@ internal sealed class PracticePad
     internal PracticePad()
     {
         AutomationProperties.SetName(canvas, "Practice pad. Hold left mouse button and draw at least 24 pixels across.");
-        View = new Grid { Height = 270, CornerRadius = new(10), Children = { canvas, hint } };
-        canvas.Children.Add(trail);
-        canvas.Children.Add(first);
-        canvas.Children.Add(last);
+        var title = MainWindow.Heading("Draw one stroke");
+        var instruction = MainWindow.Caption("Hold the left mouse button and drag at least 24 pixels.");
+        title.TextAlignment = instruction.TextAlignment = TextAlignment.Center;
+        title.TextWrapping = instruction.TextWrapping = TextWrapping.Wrap;
+        hint.Children.Add(title);
+        hint.Children.Add(instruction);
+        var frame = RustyUi.Inset(new Grid { Children = { canvas, hint } });
+        frame.Padding = new(0);
+        frame.Height = 270;
+        View = frame;
+        canvas.Children.Add(drawing);
+        drawing.Children.Add(trail);
+        drawing.Children.Add(first);
+        drawing.Children.Add(last);
+        StyleStroke(canvas, trail, first, last);
+        canvas.SizeChanged += (_, e) =>
+        {
+            drawing.Width = e.NewSize.Width;
+            drawing.Height = e.NewSize.Height;
+            canvas.Clip = new RectangleGeometry { Rect = new(0, 0, e.NewSize.Width, e.NewSize.Height) };
+            FitStroke();
+        };
         Clear();
         canvas.PointerPressed += (_, e) =>
         {
@@ -39,6 +57,7 @@ internal sealed class PracticePad
             if (pointer != null || !point.Properties.IsLeftButtonPressed || !canvas.CapturePointer(e.Pointer)) return;
             pointer = e.Pointer.PointerId;
             trail.Points.Clear();
+            drawing.RenderTransform = null;
             hint.Visibility = Visibility.Collapsed;
             Cleared?.Invoke();
             Add(point.Position);
@@ -54,10 +73,20 @@ internal sealed class PracticePad
             Add(e.GetCurrentPoint(canvas).Position);
             pointer = null;
             canvas.ReleasePointerCapture(e.Pointer);
+            FitStroke();
             Completed?.Invoke();
         };
         canvas.PointerCanceled += (_, e) => { if (pointer == e.Pointer.PointerId) Clear(); };
         canvas.PointerCaptureLost += (_, e) => { if (pointer == e.Pointer.PointerId) Clear(); };
+    }
+
+    private void FitStroke()
+    {
+        if (pointer != null || trail.Points.Count == 0) return;
+        // Fit a completed drawing after a resize without changing the points sent for recognition.
+        double scale = Math.Min(1, Math.Min(canvas.ActualWidth / (trail.Points.Max(p => p.X) + 8),
+            canvas.ActualHeight / (trail.Points.Max(p => p.Y) + 8)));
+        drawing.RenderTransform = new ScaleTransform { ScaleX = scale, ScaleY = scale };
     }
 
     internal void Clear()
@@ -86,16 +115,30 @@ internal sealed class PracticePad
 
     private static Polyline PathLine(double width) => new()
     {
-        Points = new(), Stroke = new SolidColorBrush(Color.FromArgb(255, 60, 150, 226)),
-        StrokeThickness = width, StrokeLineJoin = PenLineJoin.Round, IsHitTestVisible = false
+        Points = new(), StrokeThickness = width, StrokeLineJoin = PenLineJoin.Round, IsHitTestVisible = false
     };
 
     private static Ellipse Marker(bool ring) => new()
     {
         Width = ring ? 13 : 10, Height = ring ? 13 : 10,
-        Stroke = new SolidColorBrush(Color.FromArgb(255, 60, 150, 226)), StrokeThickness = ring ? 2.5 : 0,
-        Fill = ring ? null : new SolidColorBrush(Color.FromArgb(255, 236, 138, 40)), IsHitTestVisible = false
+        StrokeThickness = ring ? 2.5 : 0, IsHitTestVisible = false
     };
+
+    private static void StyleStroke(Canvas owner, Polyline line, Ellipse ring, Ellipse dot)
+    {
+        var ink = new SolidColorBrush();
+        var end = new SolidColorBrush();
+        line.Stroke = ring.Stroke = ink;
+        dot.Fill = end;
+        void Paint(ElementTheme theme)
+        {
+            bool light = theme == ElementTheme.Light;
+            ink.Color = light ? Color.FromArgb(255, 23, 103, 186) : Color.FromArgb(255, 113, 191, 255);
+            end.Color = light ? Color.FromArgb(255, 160, 85, 9) : Color.FromArgb(255, 255, 183, 110);
+        }
+        owner.ActualThemeChanged += (sender, _) => Paint(sender.ActualTheme);
+        Paint(owner.ActualTheme);
+    }
 
     private static void Position(Ellipse marker, Point p)
     {
@@ -113,6 +156,8 @@ internal sealed class PracticePad
         var to = Marker(false);
         Position(from, line.Points[0]);
         Position(to, line.Points[^1]);
-        return new Canvas { Width = side, Height = side, Children = { line, from, to } };
+        var thumbnail = new Canvas { Width = side, Height = side, Children = { line, from, to } };
+        StyleStroke(thumbnail, line, from, to);
+        return thumbnail;
     }
 }
