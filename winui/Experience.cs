@@ -20,9 +20,9 @@ public sealed partial class MainWindow
     private int? editing;
     private readonly List<float[][]> samples = [];
     private readonly PracticePad pad = new();
-    private readonly TextBlock draftTitle = Heading("New gesture"), sampleCount = Label("");
-    private readonly TextBlock result = Wrap("Loading gestures…"), detail = Wrap("");
-    private readonly TextBlock validation = Wrap(""), total = Caption("");
+    private readonly TextBlock draftTitle = Heading("New gesture"), sampleCount = RustyUi.Cell("", true);
+    private readonly TextBlock result = Wrap("Loading gestures…"), detail = Hint("");
+    private readonly TextBlock validation = Wrap(""), total = Hint(""), sampleHint = Hint("");
     private readonly Button saveGesture = new() { Content = "Save gesture", IsEnabled = false, Style = StyleFor("AccentButtonStyle") };
     private readonly Button saveActivation = new() { Content = "Save activation", IsEnabled = false, Style = StyleFor("AccentButtonStyle") };
     private readonly Button revertActivation = new() { Content = "Revert" };
@@ -35,14 +35,14 @@ public sealed partial class MainWindow
     private readonly MenuFlyout choices = new();
     private readonly ComboBox action = Choice("On recognition");
     private readonly CheckBox enabled = new() { Content = "Enabled", IsChecked = true };
-    private readonly Grid examples = new() { ColumnSpacing = 5, RowSpacing = 5 };
+    private readonly Border examples = new();
     private readonly TextBox search = new() { PlaceholderText = "Search names, apps or actions" };
-    private readonly StackPanel library = new() { Spacing = 10 };
+    private readonly StackPanel library = new() { Spacing = 6 };
     private readonly ComboBox modifier = Choice("Modifier"), button = Choice("Mouse button");
     private readonly Slider threshold = new() { Minimum = 75, Maximum = 96, StepFrequency = 1 };
-    private readonly TextBlock minimum = Label("Minimum similarity"), sessionState = Label("Stopped");
+    private readonly TextBlock minimum = RustyUi.Cell("", true), sessionState = RustyUi.Cell("Stopped");
     private readonly TextBlock latest = Wrap("Save a gesture to try it outside the practice pad."), review = Wrap("");
-    private readonly TextBlock supportedApps = Wrap("");
+    private readonly Panel supportedApps = RustyUi.Toolbar();
     private readonly Button activation = IconButton("\uE713", "Review activation settings");
     private readonly Button preview = new() { Content = "Start preview…", IsEnabled = false, Style = StyleFor("AccentButtonStyle") };
     private readonly Button arm = new() { Content = "Start with shortcuts…", IsEnabled = false };
@@ -59,6 +59,13 @@ public sealed partial class MainWindow
     private Task? reading;
 
     private static TextBlock Wrap(string text) => new() { Text = text, TextWrapping = TextWrapping.Wrap };
+    private static TextBlock Hint(string text)
+    {
+        var hint = Caption(text);
+        hint.TextWrapping = TextWrapping.Wrap;
+        return hint;
+    }
+
     private static ComboBox Choice(string header) => new() { Header = header, HorizontalAlignment = HorizontalAlignment.Stretch };
     private bool DraftDirty => loaded && savedDraft != JsonSerializer.Serialize(Draft());
     private bool ActivationDirty => loaded && (threshold.Value != savedThreshold ||
@@ -67,7 +74,7 @@ public sealed partial class MainWindow
     private void BuildPages()
     {
         BuildShortcutHelp();
-        var bar = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Children = { sessionState, startPreview, pause, stop, activation } };
+        var bar = RustyUi.Toolbar(new Border { MinHeight = 32, Child = sessionState }, startPreview, pause, stop, activation);
         activation.Click += (_, _) => GoTo(2);
         ToolTipService.SetToolTip(pause, "Pause the desktop session (Ctrl+P)");
         ToolTipService.SetToolTip(startPreview, "Preview recognition without sending keys. Save and enable a gesture first.");
@@ -78,12 +85,12 @@ public sealed partial class MainWindow
         startPreview.Click += async (_, _) => await GuardAsync(() => StartAsync(false));
         void Page(int index, string title, string icon, FrameworkElement body)
         {
-            var note = Wrap("");
+            var note = Hint("");
             var failure = Wrap("");
             failure.IsTextSelectionEnabled = true;
             var reset = ActionButton("Back up and reset…", RecoverAsync, true);
-            var options = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = {
-                ActionButton("Try again", ReloadAsync), ActionButton("Open folder", OpenFolderForRepairAsync), reset } };
+            var options = RustyUi.Toolbar(ActionButton("Try again", ReloadAsync),
+                ActionButton("Open folder", OpenFolderForRepairAsync), reset);
             var protectedFile = new ScrollViewer { Content = Card(new StackPanel { Spacing = 12, Children = {
                 Heading("Settings could not be loaded"), failure, Wrap("The original file is unchanged. Repair it and try again, or move it to a backup and start with an empty library."), options } }) };
             var content = new ContentControl { Content = body, HorizontalContentAlignment = HorizontalAlignment.Stretch,
@@ -173,6 +180,7 @@ public sealed partial class MainWindow
         startPreview.Visibility = ShowIf(!listening && page != 2 && recovery == null);
         startPreview.IsEnabled = !busy && preview.IsEnabled;
         saveActivation.IsEnabled = revertActivation.IsEnabled = ActivationDirty;
+        minimum.Text = $"{threshold.Value:0}%";
     }
 
     private void SetBusy(bool value)
@@ -184,6 +192,8 @@ public sealed partial class MainWindow
     private FrameworkElement Practice()
     {
         AutomationProperties.SetName(score, "Similarity to saved gestures");
+        AutomationProperties.SetLiveSetting(result, Microsoft.UI.Xaml.Automation.Peers.AutomationLiveSetting.Polite);
+        result.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold;
         pad.Cleared += ResetResult;
         pad.Completed += async () => await GuardAsync(CompareAsync);
         testApp.SelectionChanged += async (_, _) =>
@@ -199,11 +209,14 @@ public sealed partial class MainWindow
             pad.Clear();
             ShowExamples();
         };
+        var comparison = RustyUi.Inset(new StackPanel
+        {
+            Spacing = 8, Children = { testApp, score, result, detail }
+        });
         var practice = Card(new StackPanel
         {
-            Spacing = 10, Children = { Row(Heading("Practice pad"), new Border(), clear), pad.View,
-                Wrap("Ring = start. Dot = end. Practice never sends keys."), add,
-                Heading("Test saved gestures"), testApp, score, result, detail }
+            Spacing = 10, Children = { pad.View, RustyUi.Toolbar(add, clear),
+                Hint("Ring = start. Dot = end. Practice never sends keys."), comparison }
         });
         app.TextChanged += (_, _) => { CheckScope(); QueueReview(); };
         name.TextChanged += (_, _) => QueueReview();
@@ -217,26 +230,23 @@ public sealed partial class MainWindow
         scope.Children.Add(app);
         Grid.SetColumn(choose, 1);
         scope.Children.Add(choose);
-        for (int i = 0; i < 3; i++) examples.ColumnDefinitions.Add(new());
-        for (int i = 0; i < 2; i++) examples.RowDefinitions.Add(new() { Height = GridLength.Auto });
+        enabled.HorizontalAlignment = HorizontalAlignment.Right;
+        AutomationProperties.SetName(choose, "Choose a foreground app");
+        var training = RustyUi.Inset(new StackPanel
+        {
+            Spacing = 6, Children = { Row(Label("Examples"), sampleCount, new Grid()), examples, sampleHint }
+        });
         var editor = Card(new StackPanel
         {
             Spacing = 10, Children = {
-                Row(draftTitle, new Border(), ActionButton("New", () => OpenDraftAsync(null))),
-                name, scope, action, Wrap("Shortcuts require a supported app and separate permission in Activation."),
-                enabled, sampleCount, examples, Wrap("Add variations to train the same gesture. Select an example to remove it."),
-                validation,
-                new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = {
-                    saveGesture,
-                    ActionButton("Revert", () => OpenDraftAsync(editing, true)) } } }
+                Row(draftTitle, enabled, ActionButton("New", () => OpenDraftAsync(null))),
+                name, scope, action, Hint("Shortcuts require a supported app and separate permission in Activation."),
+                training, validation, RustyUi.Toolbar(saveGesture, ActionButton("Revert", () => OpenDraftAsync(editing, true))) }
         });
-        var columns = new Grid { ColumnSpacing = 14 };
-        columns.ColumnDefinitions.Add(new());
-        columns.ColumnDefinitions.Add(new());
-        columns.Children.Add(practice);
-        Grid.SetColumn(editor, 1);
-        columns.Children.Add(editor);
-        return new ScrollViewer { Content = columns };
+        practice.VerticalAlignment = editor.VerticalAlignment = VerticalAlignment.Top;
+        var view = new ScrollViewer { Content = RustyUi.Pair(practice, editor, 730, 1.12) };
+        view.SizeChanged += (_, e) => pad.View.Height = Math.Clamp(e.NewSize.Height * .52, 226, 490);
+        return view;
     }
 
     private void ResetResult()
@@ -244,6 +254,7 @@ public sealed partial class MainWindow
         padVersion++;
         candidate = null;
         score.Value = 0;
+        score.Visibility = Visibility.Collapsed;
         result.Text = "Draw to compare with saved gestures";
         detail.Text = $"At least 24 pixels across  ·  {savedThreshold}% minimum similarity";
         add.IsEnabled = false;
@@ -261,6 +272,7 @@ public sealed partial class MainWindow
             if (revision != padVersion) return;
             candidate = response.GetProperty("shape").Deserialize<float[][]>();
             score.Value = response.GetProperty("score").GetInt32();
+            score.Visibility = Visibility.Visible;
             result.Text = response.GetProperty("result").GetString();
             detail.Text = response.GetProperty("detail").GetString();
             add.IsEnabled = candidate != null && samples.Count < 6;
@@ -273,19 +285,23 @@ public sealed partial class MainWindow
 
     private void ShowExamples()
     {
-        sampleCount.Text = $"Examples  ·  {samples.Count} / 6";
-        examples.Children.Clear();
+        sampleCount.Text = $"{samples.Count} / 6";
+        sampleHint.Text = samples.Count == 0 ? "Draw on the pad, then choose Add stroke to draft."
+            : samples.Count == 6 ? "Draft full. Select an example to remove it."
+            : "Add variations of the same gesture. Select an example to remove it.";
+        var tiles = new List<FrameworkElement>();
         foreach (var sample in samples)
         {
-            int index = examples.Children.Count;
-            var remove = new Button { Content = PracticePad.Thumbnail(sample, 46), Padding = new(3),
+            string actionName = $"Remove example {tiles.Count + 1} from draft";
+            var remove = new Button { Content = PracticePad.Thumbnail(sample, 50), Padding = new(3),
                 HorizontalAlignment = HorizontalAlignment.Stretch };
-            AutomationProperties.SetName(remove, $"Remove example {index + 1} from draft");
+            AutomationProperties.SetName(remove, actionName);
+            ToolTipService.SetToolTip(remove, actionName);
             remove.Click += (_, _) => { samples.Remove(sample); ShowExamples(); };
-            Grid.SetRow(remove, index / 3);
-            Grid.SetColumn(remove, index % 3);
-            examples.Children.Add(remove);
+            tiles.Add(remove);
         }
+        examples.Child = tiles.Count == 0 ? null : RustyUi.Tiles(tiles, 68, 3);
+        examples.Visibility = ShowIf(tiles.Count > 0);
         add.IsEnabled = candidate != null && samples.Count < 6;
         QueueReview();
     }
@@ -378,29 +394,63 @@ public sealed partial class MainWindow
         AutomationProperties.SetName(search, "Search saved gestures");
         search.TextChanged += (_, _) => ListGestures();
         var controls = Row(ActionButton("New gesture", () => OpenDraftAsync(null), true), search, ActionButton("Reload", ReloadAsync));
-        return new ScrollViewer { Content = new StackPanel { Spacing = 14, Children = { controls, total, library } } };
+        var filters = new StackPanel { Spacing = 8, Children = { controls, total } };
+        var rows = new ScrollViewer { Content = library };
+        AutomationProperties.SetName(rows, "Saved gestures");
+        var catalog = new Grid { RowSpacing = 10, Children = { filters, rows } };
+        catalog.RowDefinitions.Add(new() { Height = GridLength.Auto });
+        catalog.RowDefinitions.Add(new());
+        Grid.SetRow(rows, 1);
+        return catalog;
+    }
+
+    private static Grid GestureLine(string name, string scope, string action, string count, string state,
+        FrameworkElement? shape = null, Panel? commands = null)
+    {
+        bool header = shape == null;
+        TextBlock Field(string value)
+        {
+            var cell = RustyUi.Cell(value, muted: header);
+            cell.TextWrapping = TextWrapping.Wrap;
+            return cell;
+        }
+        var columns = RustyUi.Cells((Field(name), 2), (Field(scope), 1.8), (Field(action), 2.25),
+            (RustyUi.Cell(count, true, header), 1.2), (Field(state), 1.25));
+        return Row(shape ?? new Grid { Width = 48 }, columns, commands ?? new Grid { Width = 76 });
     }
 
     private void ListGestures()
     {
         library.Children.Clear();
+        int shown = 0;
+        string query = search.Text.Trim();
         foreach (var (binding, i) in bindings.Select((b, i) => (b, i)))
         {
             string scope = binding.App == "" ? "All apps" : binding.App;
             var label = actions.First(a => a.Id == binding.Action).Label;
-            if (!$"{binding.Name} {scope} {label}".Contains(search.Text.Trim(), StringComparison.OrdinalIgnoreCase)) continue;
-            var info = new StackPanel { Spacing = 4, Children = {
-                Label(binding.Name), Caption($"{scope}  ·  {label}  ·  {binding.Samples.Length} example(s)") } };
-            ToolTipService.SetToolTip(info, $"{binding.Name}\n{scope}  ·  {label}");
-            var commands = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = {
-                Label(binding.Enabled ? "Enabled" : "Disabled"),
-                ActionButton("Edit", () => OpenDraftAsync(i)), ActionButton("Delete…", () => DeleteAsync(i)) } };
-            library.Children.Add(Card(Row(PracticePad.Thumbnail(binding.Samples[0], 58), info, commands)));
+            if (!$"{binding.Name} {scope} {label}".Contains(query, StringComparison.OrdinalIgnoreCase)) continue;
+            if (shown++ == 0)
+            {
+                var header = RustyUi.Inset(GestureLine("Name", "App", "Action", "Examples", "Status"));
+                header.Padding = new(8, 6, 8, 6);
+                library.Children.Add(header);
+            }
+            var edit = IconButton("\uE70F", $"Edit {binding.Name} for {scope}");
+            var delete = IconButton("\uE74D", $"Delete {binding.Name} for {scope}…");
+            edit.Click += async (_, _) => await GuardAsync(() => OpenDraftAsync(i));
+            delete.Click += async (_, _) => await GuardAsync(() => DeleteAsync(i));
+            var commands = RustyUi.Toolbar(edit, delete);
+            commands.VerticalAlignment = VerticalAlignment.Center;
+            var row = GestureLine(binding.Name, scope, label, binding.Samples.Length.ToString(),
+                binding.Enabled ? "Enabled" : "Disabled", PracticePad.Thumbnail(binding.Samples[0], 48), commands);
+            row.Margin = new(8, 0, 8, 0);
+            library.Children.Add(row);
         }
-        total.Text = $"{library.Children.Count} shown  ·  {bindings.Length} of 80 saved  ·  Ctrl+F to search, Ctrl+N for a new gesture";
-        if (library.Children.Count == 0)
-            library.Children.Add(Card(Wrap(bindings.Length == 0 ? "Draw on the practice pad, add an example and save your first gesture." :
-                "No gestures match that search.")));
+        total.Text = $"{shown} shown  ·  {bindings.Length} of 80 saved  ·  Ctrl+F to search, Ctrl+N for a new gesture";
+        if (shown == 0)
+            library.Children.Add(bindings.Length == 0
+                ? RustyUi.Empty("\uE70F", "No saved gestures", "Draw on the practice pad, add an example and save your first gesture.")
+                : RustyUi.Empty("\uE721", "No matching gestures", "Clear the search or try a different name, app or action."));
     }
 
     private async Task DeleteAsync(int index)
@@ -429,34 +479,38 @@ public sealed partial class MainWindow
         button.Items.Add("Middle button");
         button.Items.Add("Right button");
         AutomationProperties.SetName(threshold, "Minimum similarity percent");
-        threshold.ValueChanged += (_, _) =>
-        {
-            minimum.Text = $"Minimum similarity  ·  {threshold.Value:0}%";
-            RefreshPages();
-        };
+        threshold.ValueChanged += (_, _) => RefreshPages();
         modifier.SelectionChanged += (_, _) => RefreshPages();
         button.SelectionChanged += (_, _) => RefreshPages();
         saveActivation.Click += async (_, _) => await GuardAsync(SaveActivationAsync);
         revertActivation.Click += (_, _) => RevertActivation();
-        var options = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Children = { modifier, button } };
+        var options = RustyUi.Tiles(new[] { modifier, button }, 146, 2);
         var settings = Card(new StackPanel { Spacing = 10, Children = {
-            Heading("Hold to draw in another app"), options, minimum, threshold,
-            Wrap("Higher values require a closer match. Ties within six points block shortcuts. A qualifying app-specific match wins over an all-apps match in that band."),
-            new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { saveActivation, revertActivation } } } });
+            Heading("Hold to draw in another app"), options,
+            Row(Caption("Minimum similarity"), new Grid(), minimum), threshold,
+            Hint("Higher values require a closer match. Ties within six points block shortcuts. A qualifying app-specific match wins over an all-apps match in that band."),
+            RustyUi.Toolbar(saveActivation, revertActivation) } });
         preview.Click += async (_, _) => await GuardAsync(() => StartAsync(false));
         arm.Click += async (_, _) => await GuardAsync(() => StartAsync(true));
+        latest.IsTextSelectionEnabled = review.IsTextSelectionEnabled = true;
+        var outcome = RustyUi.Inset(new StackPanel { Spacing = 4, Children = { Caption("Latest result"), latest } });
         var session = Card(new StackPanel { Spacing = 10, Children = {
             Heading("Desktop preview"), Wrap("Focus another app. Hold the modifier, draw with the chosen button, then release the button first. " +
                 "Release the modifier early to cancel. That button press is consumed, even for failed matches. Preview never sends keys."),
-            preview, Label("Latest result"), latest,
-            Wrap("Minimizing leaves the session active. Pause with Ctrl+P here. Stop, save changes or close to remove the listener.") } });
-        var shortcuts = Card(new StackPanel { Spacing = 10, Children = {
-            Heading("Optional shortcuts"), Wrap("Only the app-specific actions below can send keys. Test them in preview first. " +
+            preview, outcome,
+            Hint("Minimizing leaves the session active. Pause with Ctrl+P here. Stop, save changes or close to remove the listener.") } });
+        var permissions = new StackPanel { Spacing = 10, Children = {
+            Heading("Optional shortcuts"), Wrap("Only enabled app-specific actions can send keys. Test them in preview first. " +
                 "App names alone do not prove identity; only enable this for trusted apps."),
-            Label("Supported apps"), supportedApps, Label("Enabled shortcuts"), review, arm,
-            Wrap("Keep the foreground app steady and release the modifiers within one second of the button. " +
-                "Check the shortcuts in that app first; Windows may block them in elevated or protected apps.") } });
-        return new ScrollViewer { Content = new StackPanel { Spacing = 14, Children = { settings, session, shortcuts } } };
+            Caption("Supported apps"), supportedApps } };
+        var approvedList = new ScrollViewer { Content = review, MaxHeight = 180 };
+        AutomationProperties.SetName(approvedList, "Enabled shortcuts");
+        var shortcuts = new StackPanel { Spacing = 10, Children = {
+            Label("Enabled shortcuts"), RustyUi.Inset(approvedList),
+            Hint("Keep the foreground app steady and release the modifiers within one second of the button. " +
+                "Check the shortcuts in that app first; Windows may block them in elevated or protected apps."), arm } };
+        return new ScrollViewer { Content = new StackPanel { Spacing = 12, Children = {
+            RustyUi.Pair(settings, session, 720), Card(RustyUi.Pair(permissions, shortcuts, 686)) } } };
     }
 
     private async Task SaveActivationAsync()
@@ -533,7 +587,7 @@ public sealed partial class MainWindow
             if (!configured)
             {
                 apps = data.GetProperty("apps").Deserialize<string[]>() ?? [];
-                supportedApps.Text = string.Join("  ·  ", apps);
+                foreach (string exe in apps) supportedApps.Children.Add(RustyUi.Badge(exe));
                 actions = data.GetProperty("actions").Deserialize<Option[]>(Wire) ?? [];
                 foreach (var item in actions) action.Items.Add(item.Label);
                 foreach (var exe in apps.Prepend(""))
@@ -565,7 +619,9 @@ public sealed partial class MainWindow
             RevertActivation();
         }
         approved = data.GetProperty("approved").Deserialize<string[]>() ?? [];
-        review.Text = approved.Length == 0 ? "No enabled shortcuts." : string.Join("\n", approved);
+        review.Text = approved.Length == 0
+            ? "No enabled shortcuts. Choose a supported app and an action when editing a gesture."
+            : string.Join("\n", approved);
         switchingApp = true;
         string? selected = testApp.SelectedItem as string;
         testApp.Items.Clear();
